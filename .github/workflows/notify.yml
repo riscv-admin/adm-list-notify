@@ -18,6 +18,14 @@ name: Notify list
 
 on:
   workflow_call:
+    inputs:
+      skip_authors:
+        description: >-
+          Extra GitHub logins (comma-separated) whose issues and pull requests are
+          not posted. Bots, Dependabot and the template-sync account are always skipped.
+        type: string
+        required: false
+        default: ""
     secrets:
       list_email:
         description: Groups.io Email Integration address of the target list
@@ -54,6 +62,7 @@ jobs:
       - name: Send the email
         env:
           TO: ${{ secrets.list_email }}
+          SKIP_AUTHORS: ${{ inputs.skip_authors }}
         run: |
           set -euo pipefail
           ev="$GITHUB_EVENT_PATH"
@@ -64,6 +73,20 @@ jobs:
           fi
           if [[ "$kind" == pr && "$(jq -r '.pull_request.draft // false' "$ev")" == true ]]; then
             echo "Draft pull request; nothing to send until it is marked ready for review."
+            exit 0
+          fi
+          # Automation is not spec discussion: skip bots (Dependabot, GitHub Actions),
+          # the template-sync account and its gitbot/ branches, and any caller-listed logins.
+          if jq -e --arg extra "$SKIP_AUTHORS" '
+              (.issue // .pull_request) as $it
+              | ($it.user.login | ascii_downcase) as $who
+              | (["riscv-tech-admin"] + ($extra | ascii_downcase | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0)))) as $skip
+              | ($it.user.type == "Bot")
+                or ($who | endswith("[bot]"))
+                or ($skip | index($who) != null)
+                or ((.pull_request.head.ref // "") | test("^(gitbot|dependabot)/"))
+            ' "$ev" > /dev/null; then
+            echo "Opened by automation ($(jq -r '(.issue // .pull_request).user.login' "$ev")); not posted."
             exit 0
           fi
           jq --arg to "$TO" '

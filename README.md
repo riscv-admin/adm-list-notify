@@ -15,6 +15,9 @@ and the mailing list. RISC-V staff do the setup.
   linked), then the issue or PR text. HTML with a plain-text alternative; long text is truncated.
 - Only **newly opened issues**, plus **newly opened pull requests** if the group asks for them. Draft PRs
   are sent when they are marked ready for review. Comments, reviews and edits stay on GitHub.
+- **Automation is not posted:** issues and PRs opened by bots (Dependabot, GitHub Actions), by the
+  template-sync account `riscv-tech-admin`, or from `gitbot/` and `dependabot/` branches are skipped.
+  A repo can skip more logins with `with: skip_authors: "login1, login2"` in its caller workflow.
 
 ## Architecture
 
