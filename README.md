@@ -73,7 +73,11 @@ sequenceDiagram
   addresses, and only RISC-V International workflows running this shared workflow can obtain them.
 - **Untrusted input.** Issue and PR title and text are HTML-escaped and handled as data; they are never run as code.
 - **Pull requests.** The PR trigger is `pull_request_target`, so PRs from forks can send. The workflow never
-  checks out or runs code from the PR; it only reads the event's title and text.
+  checks out or runs code from the PR; it only reads the event's title and text. Since 2026-12-02 GitHub
+  blocks `pull_request_target` in public repos unless an Actions event policy allows it, so each org has one
+  policy, `adm-list-notify: allow pull_request_target`, that allows it only for
+  `.github/workflows/notify-list.yml` and only in the repos that send pull requests. Without it, PR runs end
+  in `startup_failure` with no jobs.
 - **Secrets.** Each list's address is the repo secret `LIST_NOTIFY_EMAIL`; the AWS role is the organization
   secret `LIST_NOTIFY_AWS_ROLE`. The AWS configuration is kept privately by RISC-V staff.
 - **Change control.** `main` and the release tags are protected. Maintainer: Rafael Sene (@rpsene).
@@ -95,7 +99,10 @@ in riscv, riscv-non-isa, riscv-software-src and riscv-admin; for any other org, 
    ```
 
    This sets the repo secret `LIST_NOTIFY_EMAIL` and opens a PR adding `.github/workflows/notify-list.yml`
-   (from `templates/notify-list.yml` or `templates/notify-list-prs.yml`).
+   (from `templates/notify-list.yml` or `templates/notify-list-prs.yml`). With `--prs` it also adds the repo
+   to the org's Actions policy that allows `pull_request_target` (creating the policy if the org has none).
+   That step needs an org owner's token; if it fails, an org owner adds the repo under *Org settings →
+   Actions → Policies*.
    Wait for the repo's checks and merge the PR.
 3. **Test:** open an issue titled `Test: notifications (please ignore)`, check that it reaches the list
    (or the pending queue), then close the issue. With `--prs`, do the same with a test pull request.
@@ -103,7 +110,8 @@ in riscv, riscv-non-isa, riscv-software-src and riscv-admin; for any other org, 
 
 To change the target list, re-run `onboard.sh` with the new address (it only updates the secret).
 To add pull requests to a repo that already sends issues, run `onboard.sh --prs` with the same address: it
-opens a PR that adds the `pull_request_target` trigger to the existing file.
+opens a PR that adds the `pull_request_target` trigger to the existing file, and adds the repo to the org
+policy.
 To stop notifications, delete `notify-list.yml` from the group's repo.
 
 ## Changing the shared workflow

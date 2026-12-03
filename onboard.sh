@@ -32,6 +32,31 @@ fi
 gh secret set LIST_NOTIFY_EMAIL -R "$repo" -b "$addr"
 echo "secret LIST_NOTIFY_EMAIL set on $repo"
 
+# Since 2026-12-02 GitHub blocks pull_request_target in public repos unless an
+# Actions event policy allows it. Keep one org policy per org that allows it only
+# for this workflow file, and add the repo to it (needs an org owner's token).
+allow_prs() {
+  local org="${repo%%/*}" name="${repo#*/}" policy="adm-list-notify: allow pull_request_target"
+  local api=(-H "X-GitHub-Api-Version: 2026-03-10")
+  local id
+  id="$(gh api "${api[@]}" "orgs/$org/actions/policies" --jq ".policies[] | select(.name == \"$policy\") | .id" | head -1)"
+  if [[ -z "$id" ]]; then
+    jq -n --arg n "$policy" --arg r "$name" --arg w "$path" '{name: $n, enforcement: "active",
+      conditions: {repository_name: {include: [$r], exclude: []}, workflow_path: {include: [$w], exclude: []}},
+      rules: [{type: "restrict_action_events", parameters: {allowed_events: ["issues", "pull_request_target"]}}]}' |
+      gh api "${api[@]}" -X POST "orgs/$org/actions/policies" --input - >/dev/null
+    echo "created the org Actions policy \"$policy\" in $org for $name"
+    return
+  fi
+  gh api "${api[@]}" "orgs/$org/actions/policies/$id" |
+    jq --arg r "$name" '{conditions: (.conditions | .repository_name.include = ((.repository_name.include + [$r]) | unique))}' |
+    gh api "${api[@]}" -X PUT "orgs/$org/actions/policies/$id" --input - >/dev/null
+  echo "$name is allowed pull_request_target by the org Actions policy \"$policy\" in $org"
+}
+if $prs; then
+  allow_prs || { echo "could not update the org Actions policy; ask an org owner to add $repo (see README)" >&2; }
+fi
+
 existing_sha=""
 if existing_sha="$(gh api "repos/$repo/contents/$path" --jq .sha 2>/dev/null)"; then
   if ! $prs; then
